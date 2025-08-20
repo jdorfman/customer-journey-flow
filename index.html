@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Customer Journey Flow</title>
+  <style>
+    :root {
+      --bg: #0f1320;
+      --panel: #131a2a;
+      --panel-2: #0d1424;
+      --text: #e6edf3;
+      --muted: #a9b4c3;
+      --accent: #5cc8ff;
+      --accent-2: #7ef7c8;
+      --node: #192337;
+      --node-border: #2a3550;
+      --port: #8ab4f8;
+      --danger: #ff7b7b;
+      --shadow: rgba(0, 0, 0, 0.35);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        linear-gradient(var(--panel-2), var(--panel-2)) fixed,
+        radial-gradient(1000px 600px at 10% -20%, rgba(92, 200, 255, 0.08), transparent) fixed,
+        radial-gradient(800px 500px at 110% -10%, rgba(126, 247, 200, 0.06), transparent) fixed,
+        var(--bg);
+      font: 14px/1.4 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid #1f2a44;
+      background: linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0)) var(--panel);
+      position: relative;
+      z-index: 2;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn {
+      appearance: none;
+      border: 1px solid #2a3550;
+      color: var(--text);
+      background: #162138;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      transition: background 120ms ease, border-color 120ms ease, transform 60ms ease;
+    }
+    .btn:hover { background: #1a2847; border-color: #3a4770; }
+    .btn:active { transform: translateY(1px); }
+
+    .hint { color: var(--muted); font-size: 12px; }
+
+    .app {
+      position: relative;
+      height: calc(100% - 54px);
+      display: grid;
+      grid-template-rows: 1fr;
+    }
+
+    .canvas {
+      position: relative;
+      overflow: hidden;
+      background-color: transparent;
+    }
+
+    /* Subtle dotted grid background */
+    .grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        radial-gradient(circle at 1px 1px, rgba(255,255,255,0.06) 1px, transparent 1px);
+      background-size: 24px 24px;
+      pointer-events: none;
+    }
+
+    svg.connections {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+      z-index: 0;
+    }
+
+    .nodes {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .node {
+      position: absolute;
+      min-width: 180px;
+      max-width: 240px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0)) var(--node);
+      border: 1px solid var(--node-border);
+      border-radius: 12px;
+      box-shadow: 0 10px 30px var(--shadow);
+      user-select: none;
+    }
+
+    .node .drag-handle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      border-bottom: 1px solid #223052;
+      cursor: grab;
+      border-top-left-radius: 12px;
+      border-top-right-radius: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0));
+    }
+    .node.dragging .drag-handle { cursor: grabbing; }
+
+    .node .title {
+      font-weight: 600;
+      font-size: 13px;
+      line-height: 1.2;
+      padding: 2px 6px;
+      border-radius: 6px;
+      outline: none;
+    }
+    .node .title[contenteditable="true"] {
+      background: #0e172b;
+      border: 1px solid #2d3a5d;
+    }
+
+    .node .body {
+      padding: 10px 12px 12px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .port {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #1a2847;
+      border: 1px solid #33436e;
+      position: relative;
+      flex: 0 0 auto;
+    }
+    .port::after {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      border-radius: 50%;
+      background: var(--port);
+      opacity: 0.9;
+    }
+    .port.output { box-shadow: 0 0 0 2px rgba(92,200,255,0.15); }
+    .port.input { box-shadow: 0 0 0 2px rgba(126,247,200,0.15); }
+
+    .port.hitarea {
+      position: absolute;
+      inset: -8px;
+      background: transparent;
+    }
+
+    .ports {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .left-ports .port { margin-right: 4px; }
+    .right-ports .port { margin-left: 4px; }
+
+    .left-ports { display: flex; align-items: center; }
+    .right-ports { display: flex; align-items: center; }
+
+    .node .drag-handle .left-ports { order: 0; }
+    .node .drag-handle .title { order: 1; flex: 1; text-align: center; }
+    .node .drag-handle .right-ports { order: 2; }
+
+    path.link {
+      fill: none;
+      stroke: #7cc8ff;
+      stroke-width: 2.5;
+      opacity: 0.95;
+      filter: drop-shadow(0px 2px 2px rgba(0,0,0,0.35));
+    }
+    path.link[data-state="preview"] {
+      stroke-dasharray: 6 6;
+      opacity: 0.7;
+    }
+
+    .legend {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      padding: 8px 10px;
+      background: rgba(10,14,25,0.8);
+      border: 1px solid #263251;
+      border-radius: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      backdrop-filter: blur(6px);
+      z-index: 2;
+    }
+    .legend kbd {
+      background: #10182a;
+      border: 1px solid #2a3550;
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      padding: 2px 6px;
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .status {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* Small screens adjustments */
+    @media (max-width: 720px) {
+      .node { min-width: 160px; }
+      .toolbar .hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Customer Journey Flow</h1>
+    <div class="toolbar">
+      <button class="btn" id="addStage" title="Add a new stage">
+        ➕ Add Stage
+      </button>
+      <button class="btn" id="resetFlow" title="Reset to default stages">
+        ♻️ Reset
+      </button>
+      <span class="hint">Tip: Double‑click a stage title to edit. Drag ports to connect.</span>
+    </div>
+  </header>
+
+  <div class="app">
+    <div id="canvas" class="canvas">
+      <div class="grid" aria-hidden="true"></div>
+      <svg id="edges" class="connections" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#7cc8ff"></path>
+          </marker>
+        </defs>
+      </svg>
+      <div id="nodes" class="nodes"></div>
+      <div class="legend">Connect: drag from right port → left port. Edit: double‑click title. Delete: select connection and press <kbd>Delete</kbd>.</div>
+      <div id="status" class="status"></div>
+    </div>
+  </div>
+
+  <script>
+    // Basic state
+    const state = {
+      nodes: [], // { id, title, x, y }
+      links: [], // { id, from, to }
+      selection: { linkId: null },
+    };
+
+    // DOM refs
+    const canvas = document.getElementById('canvas');
+    const nodesLayer = document.getElementById('nodes');
+    const edgesSvg = document.getElementById('edges');
+    const statusEl = document.getElementById('status');
+
+    // Utilities
+    const uid = (p = 'id') => p + '_' + Math.random().toString(36).slice(2, 9);
+
+    function canvasRect() {
+      return canvas.getBoundingClientRect();
+    }
+
+    function setStatus(msg = '') {
+      statusEl.textContent = msg;
+      if (!msg) return;
+      clearTimeout(setStatus._t);
+      setStatus._t = setTimeout(() => (statusEl.textContent = ''), 1500);
+    }
+
+    // Node + Port helpers
+    function getNodeEl(id) {
+      return nodesLayer.querySelector(`.node[data-id="${CSS.escape(id)}"]`);
+    }
+
+    function getPortCenter(nodeId, dir) {
+      const nodeEl = getNodeEl(nodeId);
+      if (!nodeEl) return { x: 0, y: 0 };
+      const port = nodeEl.querySelector(dir === 'out' ? '.port.output' : '.port.input');
+      const cr = canvasRect();
+      const pr = port.getBoundingClientRect();
+      return {
+        x: pr.left - cr.left + pr.width / 2,
+        y: pr.top - cr.top + pr.height / 2,
+      };
+    }
+
+    // Render nodes
+    function renderNodes() {
+      nodesLayer.innerHTML = '';
+      for (const n of state.nodes) {
+        const el = document.createElement('div');
+        el.className = 'node';
+        el.dataset.id = n.id;
+        el.style.left = n.x + 'px';
+        el.style.top = n.y + 'px';
+
+        el.innerHTML = `
+          <div class="drag-handle">
+            <div class="left-ports ports">
+              <div class="port input" data-dir="in"></div>
+              <div class="hitarea" data-role="in-hit"></div>
+            </div>
+            <div class="title" spellcheck="false">${escapeHtml(n.title)}</div>
+            <div class="right-ports ports">
+              <div class="port output" data-dir="out"></div>
+              <div class="hitarea" data-role="out-hit"></div>
+            </div>
+          </div>
+          <div class="body">Drag to move. Connect stages to map the journey.</div>
+        `;
+
+        nodesLayer.appendChild(el);
+      }
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c]));
+    }
+
+    // Render links
+    function linkPath(fromPt, toPt) {
+      const x1 = fromPt.x, y1 = fromPt.y;
+      const x2 = toPt.x, y2 = toPt.y;
+      const dx = Math.max(40, Math.abs(x2 - x1) * 0.4);
+      const c1x = x1 + dx;
+      const c2x = x2 - dx;
+      return `M ${x1},${y1} C ${c1x},${y1} ${c2x},${y2} ${x2},${y2}`;
+    }
+
+    function renderLinks() {
+      // Remove all existing (except defs)
+      [...edgesSvg.querySelectorAll('path.link')].forEach(p => p.remove());
+      for (const l of state.links) {
+        const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        p.setAttribute('class', 'link');
+        p.dataset.id = l.id;
+        const from = getPortCenter(l.from, 'out');
+        const to = getPortCenter(l.to, 'in');
+        p.setAttribute('d', linkPath(from, to));
+        p.setAttribute('marker-end', 'url(#arrow)');
+        if (state.selection.linkId === l.id) {
+          p.style.stroke = '#ffd27a';
+          p.style.filter = 'drop-shadow(0px 2px 6px rgba(255, 210, 122, 0.6))';
+        }
+        edgesSvg.appendChild(p);
+      }
+    }
+
+    function updateLinksForNode(nodeId) {
+      for (const p of edgesSvg.querySelectorAll('path.link')) {
+        const id = p.dataset.id;
+        const l = state.links.find(x => x.id === id);
+        if (!l) continue;
+        if (l.from === nodeId || l.to === nodeId) {
+          const from = getPortCenter(l.from, 'out');
+          const to = getPortCenter(l.to, 'in');
+          p.setAttribute('d', linkPath(from, to));
+        }
+      }
+    }
+
+    // Dragging nodes
+    let drag = null;
+
+    nodesLayer.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('.drag-handle');
+      const nodeEl = e.target.closest('.node');
+      if (!handle || !nodeEl) return;
+
+      // Don't start dragging if starting on ports or when editing title
+      if (e.target.closest('.ports') || e.target.classList.contains('title')) return;
+
+      const id = nodeEl.dataset.id;
+      const n = state.nodes.find(x => x.id === id);
+      const startX = e.clientX, startY = e.clientY;
+      const origX = n.x, origY = n.y;
+
+      drag = { id, startX, startY, origX, origY };
+      nodeEl.classList.add('dragging');
+      nodeEl.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+
+    nodesLayer.addEventListener('pointermove', (e) => {
+      if (!drag) return;
+      const nodeEl = getNodeEl(drag.id);
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const nx = Math.round(drag.origX + dx);
+      const ny = Math.round(drag.origY + dy);
+      const n = state.nodes.find(x => x.id === drag.id);
+      n.x = nx; n.y = ny;
+      nodeEl.style.left = nx + 'px';
+      nodeEl.style.top = ny + 'px';
+      updateLinksForNode(drag.id);
+    });
+
+    nodesLayer.addEventListener('pointerup', (e) => {
+      if (!drag) return;
+      const nodeEl = getNodeEl(drag.id);
+      nodeEl.classList.remove('dragging');
+      try { nodeEl.releasePointerCapture(e.pointerId); } catch {}
+      drag = null;
+    });
+
+    // Title editing (double-click)
+    nodesLayer.addEventListener('dblclick', (e) => {
+      const title = e.target.closest('.title');
+      if (!title) return;
+      title.setAttribute('contenteditable', 'true');
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(title);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      title.focus();
+    });
+
+    nodesLayer.addEventListener('keydown', (e) => {
+      const title = e.target.closest('.title[contenteditable="true"]');
+      if (!title) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        title.blur();
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        title.textContent = state.nodes.find(n => n.id === title.closest('.node').dataset.id).title;
+        title.blur();
+      }
+    });
+
+    nodesLayer.addEventListener('blur', (e) => {
+      const title = e.target.closest('.title[contenteditable="true"]');
+      if (!title) return;
+      const id = title.closest('.node').dataset.id;
+      const node = state.nodes.find(n => n.id === id);
+      const newText = title.textContent.trim() || node.title;
+      node.title = newText;
+      title.textContent = escapeHtml(newText);
+      title.setAttribute('contenteditable', 'false');
+      setStatus('Stage updated');
+    }, true);
+
+    // Connection creation
+    let connect = null; // { fromId, tempPath }
+    let hoverInputNodeId = null;
+
+    nodesLayer.addEventListener('pointerdown', (e) => {
+      const out = e.target.closest('.port.output');
+      const nodeEl = e.target.closest('.node');
+      if (!out || !nodeEl) return;
+      const fromId = nodeEl.dataset.id;
+      const start = getPortCenter(fromId, 'out');
+
+      const temp = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      temp.setAttribute('class', 'link');
+      temp.dataset.state = 'preview';
+      temp.setAttribute('d', linkPath(start, start));
+      temp.setAttribute('marker-end', 'url(#arrow)');
+      edgesSvg.appendChild(temp);
+
+      connect = { fromId, tempPath: temp };
+      window.addEventListener('pointermove', onConnectMove);
+      window.addEventListener('pointerup', onConnectUp, { once: true });
+      e.preventDefault();
+    });
+
+    function onConnectMove(e) {
+      if (!connect) return;
+      const cr = canvasRect();
+      const to = { x: e.clientX - cr.left, y: e.clientY - cr.top };
+      const from = getPortCenter(connect.fromId, 'out');
+      connect.tempPath.setAttribute('d', linkPath(from, to));
+    }
+
+    nodesLayer.addEventListener('pointerenter', (e) => {
+      const input = e.target.closest('.port.input');
+      if (!input) return;
+      const nodeEl = e.target.closest('.node');
+      if (nodeEl) hoverInputNodeId = nodeEl.dataset.id;
+    }, true);
+    nodesLayer.addEventListener('pointerleave', (e) => {
+      const input = e.target.closest('.port.input');
+      if (!input) return;
+      hoverInputNodeId = null;
+    }, true);
+
+    function onConnectUp(e) {
+      window.removeEventListener('pointermove', onConnectMove);
+      if (!connect) return;
+      connect.tempPath.remove();
+
+      const toId = hoverInputNodeId;
+      const fromId = connect.fromId;
+      connect = null;
+
+      if (!toId || toId === fromId) return;
+      if (state.links.some(l => l.from === fromId && l.to === toId)) {
+        setStatus('Connection already exists');
+        return;
+      }
+      state.links.push({ id: uid('lnk'), from: fromId, to: toId });
+      renderLinks();
+      setStatus('Connected');
+    }
+
+    // Select/Delete links
+    edgesSvg.addEventListener('pointerdown', (e) => {
+      const path = e.target.closest('path.link');
+      if (!path) { state.selection.linkId = null; renderLinks(); return; }
+      const id = path.dataset.id;
+      if (!id) return;
+      state.selection.linkId = id;
+      renderLinks();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (state.selection.linkId) {
+          const i = state.links.findIndex(l => l.id === state.selection.linkId);
+          if (i >= 0) {
+            state.links.splice(i, 1);
+            state.selection.linkId = null;
+            renderLinks();
+            setStatus('Connection deleted');
+          }
+        }
+      }
+    });
+
+    // Buttons
+    document.getElementById('addStage').addEventListener('click', () => {
+      const id = uid('n');
+      const cr = canvasRect();
+      const x = Math.round(cr.width / 2 - 90 + (Math.random() * 80 - 40));
+      const y = Math.round(cr.height / 2 - 40 + (Math.random() * 80 - 40));
+      state.nodes.push({ id, title: 'New Stage', x, y });
+      renderNodes();
+      renderLinks();
+      // Focus edit newly added
+      const el = getNodeEl(id).querySelector('.title');
+      el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+
+    document.getElementById('resetFlow').addEventListener('click', () => {
+      initDefault();
+      setStatus('Reset to default');
+    });
+
+    // Handle resize -> update links
+    window.addEventListener('resize', () => renderLinks());
+
+    function initDefault() {
+      state.nodes = [];
+      state.links = [];
+      const cr = canvasRect();
+      const cx = Math.round(cr.width / 2);
+      const y = Math.round(cr.height / 2 - 80);
+      const spacing = 220;
+
+      const stages = [
+        { title: 'Awareness' },
+        { title: 'Consideration' },
+        { title: 'Decision' },
+        { title: 'Purchase' },
+      ];
+
+      const startX = cx - Math.round(((stages.length - 1) * spacing) / 2);
+
+      stages.forEach((s, i) => {
+        state.nodes.push({ id: uid('n'), title: s.title, x: startX + i * spacing, y });
+      });
+      // Connect sequentially
+      for (let i = 0; i < state.nodes.length - 1; i++) {
+        state.links.push({ id: uid('lnk'), from: state.nodes[i].id, to: state.nodes[i+1].id });
+      }
+      renderNodes();
+      renderLinks();
+    }
+
+    // Kick off
+    // Delay first init to allow layout to settle for accurate positions
+    window.addEventListener('load', () => {
+      initDefault();
+    });
+  </script>
+</body>
+</html>
